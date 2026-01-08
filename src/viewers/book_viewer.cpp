@@ -10,6 +10,7 @@
 #include "viewers/msg_viewer.hpp"
 #include "viewers/html_interpreter.hpp"
 #include "viewers/screen_bottom.hpp"
+#include "viewers/screen_top.hpp"
 #include "models/image_factory.hpp"
 
 #if EPUB_INKPLATE_BUILD
@@ -29,16 +30,16 @@
 
 using namespace pugi;
 
-class BookViewerInterp : public HTMLInterpreter 
+class BookViewerInterp : public HTMLInterpreter
 {
   public:
-    BookViewerInterp(Page & the_page, DOM & the_dom, Page::ComputeMode the_comp_mode, const EPub::ItemInfo & the_item) : 
+    BookViewerInterp(Page & the_page, DOM & the_dom, Page::ComputeMode the_comp_mode, const EPub::ItemInfo & the_item) :
       HTMLInterpreter(the_page, the_dom, the_comp_mode, the_item) {}
    ~BookViewerInterp() {}
   protected:
-    bool page_end(const Page::Format & fmt) { 
+    bool page_end(const Page::Format & fmt) {
       LOG_D("---- PAGE END ----");
-      return true; 
+      return true;
     }
 };
 
@@ -51,7 +52,8 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
   #endif
 
   Font * font = fonts.get(ScreenBottom::FONT);
-  page_bottom = font->get_chars_height(ScreenBottom::FONT_SIZE) + 15;
+  const bool is_landscape = (Screen::get_width() > Screen::get_height());
+  page_bottom = is_landscape ? 10 : (font->get_chars_height(ScreenBottom::FONT_SIZE) + 15);
 
   //page.set_compute_mode(Page::ComputeMode::MOVE);
 
@@ -67,10 +69,13 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
     int16_t page_top              = 0;
     int16_t title_baseline_offset = 0;
 
-    if (show_title != 0) {
+    if (is_landscape) {
+      page_top = ScreenTop::reserved_height();
+    }
+    else if (show_title != 0) {
       Font * title_font     = fonts.get(TITLE_FONT);
       page_top              = title_font->get_chars_height(TITLE_FONT_SIZE) + 10;
-      title_baseline_offset = page_top + 
+      title_baseline_offset = page_top +
                               title_font->get_descender_height(TITLE_FONT_SIZE);
     }
 
@@ -80,6 +85,8 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
 
     int8_t font_size = epub.get_book_format_params()->font_size;
 
+    const int16_t screen_left  = is_landscape ? 14 : 10;
+    const int16_t screen_right = is_landscape ? 14 : 10;
     Page::Format fmt = {
       .line_height_factor = 0.95,
       .font_index         = idx,
@@ -89,8 +96,8 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
       .margin_right       =   0,
       .margin_top         =   0,
       .margin_bottom      =   0,
-      .screen_left        =  10,
-      .screen_right       =  10,
+      .screen_left        = screen_left,
+      .screen_right       = screen_right,
       .screen_top         = page_top,
       .screen_bottom      = page_bottom,
       .width              =   0,
@@ -108,7 +115,7 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
     std::this_thread::yield();
     const PageLocs::PageInfo * page_info = page_locs.get_page_info(page_id);
     mutex.lock();
-    
+
     if (page_info == nullptr) return;
 
     // current_offset       = 0;
@@ -116,10 +123,10 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
     // end_of_page_offset   = page_id.offset + page_info->size;
 
     DOM              * dom    = new DOM;
-    BookViewerInterp * interp = new BookViewerInterp(page, * dom, 
-                                                     Page::ComputeMode::DISPLAY, 
+    BookViewerInterp * interp = new BookViewerInterp(page, * dom,
+                                                     Page::ComputeMode::DISPLAY,
                                                      epub.get_current_item_info());
-    interp->set_limits(page_id.offset, 
+    interp->set_limits(page_id.offset,
                        page_id.offset + page_info->size,
                        epub.get_book_format_params()->show_images != 0);
 
@@ -151,10 +158,10 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
         fmt.font_size          = TITLE_FONT_SIZE;
         fmt.font_style         = Fonts::FaceStyle::ITALIC;
         fmt.align              = CSS::Align::CENTER;
-        
+
         std::ostringstream ostr;
 
-        if (show_title != 0) {
+        if (!is_landscape && (show_title != 0)) {
           const char * t = epub.get_title();
           if (strlen(t) > 50) {
             // Only the first 50 characters of the title will be shown
@@ -166,12 +173,20 @@ BookViewer::build_page_at(const PageLocs::PageId & page_id)
           }
           else {
             ostr << t;
-          } 
+          }
           // page.put_highlight(Dim(screen.get_width(), title_baseline_offset), Pos(0, 0));
           page.put_str_at(ostr.str(), Pos(Page::HORIZONTAL_CENTER, title_baseline_offset), fmt);
         }
 
-        ScreenBottom::show(page_locs.get_page_nbr(page_id), page_locs.get_page_count());
+        if (is_landscape) {
+          ScreenTop::show(epub.get_title(),
+                          show_title != 0,
+                          page_locs.get_page_nbr(page_id),
+                          page_locs.get_page_count());
+        }
+        else {
+          ScreenBottom::show(page_locs.get_page_nbr(page_id), page_locs.get_page_count());
+        }
 
         page.paint();
       }
@@ -248,9 +263,9 @@ BookViewer::show_page(const PageLocs::PageId & page_id)
   std::scoped_lock guard(mutex);
 
   current_page_id = page_id;
-    
+
 //if (page_locs.get_page_nbr(page_id) == 0) {
-  if ((page_id.itemref_index == 0) && 
+  if ((page_id.itemref_index == 0) &&
       (page_id.offset        == 0)) {
 
     if (epub.get_book_format_params()->show_images != 0) {

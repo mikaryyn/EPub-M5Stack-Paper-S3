@@ -174,7 +174,22 @@
           inkplate_platform.deep_sleep(INT_PIN, LEVEL);
         }
 
+        #if defined(BOARD_TYPE_PAPER_S3)
+          // Keep the startup "Starting" popup in the historical/default
+          // portrait orientation (pre-landscape support), regardless of the
+          // user-selected orientation.
+          if (orientation != Screen::Orientation::RIGHT) {
+            screen.set_orientation(Screen::Orientation::RIGHT);
+          }
+        #endif
+
         msg_viewer.show(MsgViewer::MsgType::INFO, false, true, "Starting", "One moment please...");
+
+        #if defined(BOARD_TYPE_PAPER_S3)
+          if (orientation != Screen::Orientation::RIGHT) {
+            screen.set_orientation(orientation);
+          }
+        #endif
 
         books_dir_controller.setup();
         LOG_D("Initialization completed");

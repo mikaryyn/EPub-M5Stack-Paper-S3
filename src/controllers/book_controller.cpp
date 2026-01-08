@@ -7,10 +7,12 @@
 
 #include "controllers/app_controller.hpp"
 #include "controllers/books_dir_controller.hpp"
+#include "models/config.hpp"
 #include "models/epub.hpp"
 #include "viewers/book_viewer.hpp"
 #include "viewers/page.hpp"
 #include "viewers/msg_viewer.hpp"
+#include "screen.hpp"
 
 #if EPUB_INKPLATE_BUILD
   #include "nvs.h"
@@ -22,12 +24,43 @@
   {
     books_dir_controller.enter();
   }
+
+  static Screen::Orientation
+  flip_book_orientation(Screen::Orientation orient)
+  {
+    switch (orient) {
+      case Screen::Orientation::RIGHT:  return Screen::Orientation::LEFT;
+      case Screen::Orientation::LEFT:   return Screen::Orientation::RIGHT;
+      case Screen::Orientation::BOTTOM: return Screen::Orientation::TOP;
+      case Screen::Orientation::TOP:    return Screen::Orientation::BOTTOM;
+    }
+    return orient;
+  }
+
+  static void
+  apply_book_view_orientation(bool flipped)
+  {
+    int8_t orient_value = 0;
+    config.get(Config::Ident::ORIENTATION, &orient_value);
+    Screen::Orientation base = (Screen::Orientation)orient_value;
+    Screen::Orientation target = flipped ? flip_book_orientation(base) : base;
+
+    if (screen.get_orientation() != target) {
+      screen.set_orientation(target);
+      event_mgr.set_orientation(target);
+      screen.force_full_update();
+    }
+  }
 #endif
 
 void 
 BookController::enter()
 { 
   LOG_D("===> Enter()...");
+
+  #if defined(BOARD_TYPE_PAPER_S3)
+    apply_book_view_orientation(true);
+  #endif
 
   page_locs.check_for_format_changes(epub.get_item_count(), current_page_id.itemref_index);
   const PageLocs::PageId * id = page_locs.get_page_id(current_page_id);
@@ -47,6 +80,10 @@ BookController::leave(bool going_to_deep_sleep)
 {
   LOG_D("===> leave()...");
   
+  #if defined(BOARD_TYPE_PAPER_S3)
+    apply_book_view_orientation(false);
+  #endif
+
   books_dir_controller.save_last_book(current_page_id, going_to_deep_sleep);
 }
 

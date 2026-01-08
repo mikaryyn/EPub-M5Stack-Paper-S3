@@ -33,6 +33,8 @@ BooksDirController::setup()
   book_page_id.itemref_index = -1;
   book_page_id.offset        = -1;
   book_was_shown             = false;
+  saved_orientation          = -1;
+  forced_portrait            = false;
 
   
   #if EPUB_INKPLATE_BUILD
@@ -204,14 +206,27 @@ BooksDirController::enter()
       view, viewer_id, Screen::get_width(), Screen::get_height());
   books_dir_viewer = (viewer_id == LINEAR_VIEWER) ? (BooksDirViewer *) &linear_books_dir_viewer : 
                                         (BooksDirViewer *) &matrix_books_dir_viewer;
-
-  books_dir_viewer->setup();
-  screen.force_full_update();
   
   if (book_was_shown && (last_read_book_index != -1)) {
     show_last_book();
   }
   else {
+    #if defined(BOARD_TYPE_PAPER_S3)
+      Screen::Orientation current = screen.get_orientation();
+      if (current != Screen::Orientation::RIGHT) {
+        saved_orientation = (int8_t)current;
+        forced_portrait = true;
+        screen.set_orientation(Screen::Orientation::RIGHT);
+        event_mgr.set_orientation(Screen::Orientation::RIGHT);
+        screen.force_full_update();
+      }
+      else {
+        forced_portrait = false;
+      }
+    #endif
+
+    books_dir_viewer->setup();
+    screen.force_full_update();
     if (current_book_index == -1) current_book_index = 0;
     current_book_index = books_dir_viewer->show_page_and_highlight(current_book_index);
   }
@@ -220,7 +235,14 @@ BooksDirController::enter()
 void 
 BooksDirController::leave(bool going_to_deep_sleep)
 {
-
+  #if defined(BOARD_TYPE_PAPER_S3)
+    if (forced_portrait && (saved_orientation >= 0)) {
+      screen.set_orientation((Screen::Orientation)saved_orientation);
+      event_mgr.set_orientation((Screen::Orientation)saved_orientation);
+      screen.force_full_update();
+    }
+    forced_portrait = false;
+  #endif
 }
 
 #if INKPLATE_6PLUS || TOUCH_TRIAL

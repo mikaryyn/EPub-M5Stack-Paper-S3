@@ -27,6 +27,8 @@ class BooksDirController
     PageLocs::PageId book_page_id;
     BooksDirViewer * books_dir_viewer;
     int8_t viewer_id;
+    int8_t saved_orientation;
+    bool    forced_portrait;
 
   public:
     BooksDirController() {};

@@ -17,6 +17,7 @@
 #include "viewers/menu_viewer.hpp"
 #include "viewers/form_viewer.hpp"
 #include "viewers/msg_viewer.hpp"
+#include "screen.hpp"
 
 #if EPUB_INKPLATE_BUILD && !BOARD_TYPE_PAPER_S3
   #include "esp_system.h"
@@ -114,6 +115,11 @@ static int8_t old_font;
 
 static void book_param_restore_menu();
 static void book_param_about();
+static void toggle_reader_orientation();
+static void update_orientation_caption();
+
+static std::string orientation_caption;
+static constexpr uint8_t ORIENTATION_MENU_INDEX = 7;
 
 #if INKPLATE_6PLUS || TOUCH_TRIAL
   static constexpr int8_t BOOK_PARAMS_FORM_SIZE = 5;
@@ -256,6 +262,35 @@ extern bool start_web_server();
 extern void stop_web_server();
 extern bool is_web_server_running();
 
+#if defined(BOARD_TYPE_PAPER_S3)
+  static Screen::Orientation
+  flip_book_orientation(Screen::Orientation orient)
+  {
+    switch (orient) {
+      case Screen::Orientation::RIGHT:  return Screen::Orientation::LEFT;
+      case Screen::Orientation::LEFT:   return Screen::Orientation::RIGHT;
+      case Screen::Orientation::BOTTOM: return Screen::Orientation::TOP;
+      case Screen::Orientation::TOP:    return Screen::Orientation::BOTTOM;
+    }
+    return orient;
+  }
+
+  static void
+  apply_book_menu_orientation(bool flipped)
+  {
+    int8_t orient_value = 0;
+    config.get(Config::Ident::ORIENTATION, &orient_value);
+    Screen::Orientation base = (Screen::Orientation)orient_value;
+    Screen::Orientation target = flipped ? flip_book_orientation(base) : base;
+
+    if (screen.get_orientation() != target) {
+      screen.set_orientation(target);
+      event_mgr.set_orientation(target);
+      screen.force_full_update();
+    }
+  }
+#endif
+
 #if EPUB_INKPLATE_BUILD && defined(BOARD_TYPE_PAPER_S3)
   static void wifi_menu_show();
   static void restore_wifi_menu();
@@ -292,10 +327,36 @@ power_off()
   CommonActions::power_it_off();
 }
 
+static void
+toggle_reader_orientation()
+{
+  int8_t orient_value = 0;
+  config.get(Config::Ident::ORIENTATION, &orient_value);
+  Screen::Orientation current = (Screen::Orientation)orient_value;
+  Screen::Orientation next = current;
+
+  switch (current) {
+    case Screen::Orientation::RIGHT:  next = Screen::Orientation::BOTTOM; break;
+    case Screen::Orientation::BOTTOM: next = Screen::Orientation::RIGHT; break;
+    case Screen::Orientation::LEFT:   next = Screen::Orientation::TOP; break;
+    case Screen::Orientation::TOP:    next = Screen::Orientation::LEFT; break;
+  }
+
+  config.put(Config::Ident::ORIENTATION, (int8_t)next);
+  config.save();
+
+  screen.set_orientation(next);
+  event_mgr.set_orientation(next);
+  epub.update_book_format_params();
+
+  update_orientation_caption();
+  app_controller.set_controller(AppController::Ctrl::BOOK);
+}
+
 // IMPORTANT!!
 // The first (menu[0]) and the last menu entry (the one before END_MENU) MUST ALWAYS BE VISIBLE!!!
 
-static MenuViewer::MenuEntry menu[10] = {
+static MenuViewer::MenuEntry menu[11] = {
   { MenuViewer::Icon::RETURN,      "Return to the e-books reader",         CommonActions::return_to_last, true , true },
   { MenuViewer::Icon::TOC,         "Table of Content",                     toc_ctrl                     , false, true },
   { MenuViewer::Icon::BOOK_LIST,   "E-Books list",                         books_list                   , true , true },
@@ -304,10 +365,21 @@ static MenuViewer::MenuEntry menu[10] = {
                                    "default values",                       revert_to_defaults           , true , true },  
   { MenuViewer::Icon::DELETE,      "Delete the current e-book",            delete_book                  , true , true },
   { MenuViewer::Icon::WIFI,        "WiFi Access to the e-books folder",    wifi_mode                    , true , true },
-  { MenuViewer::Icon::INFO,        "About the EPub-InkPlate application",  book_param_about             , true , true },
-  { MenuViewer::Icon::POWEROFF,    "Power OFF (Deep Sleep)",               power_off                    , true , true },
-  { MenuViewer::Icon::END_MENU,    nullptr,                                nullptr                      , false, true }
+  { MenuViewer::Icon::ROTATE,      "Toggle Portrait/Landscape (global). Currently: Portrait",
+                                                                          toggle_reader_orientation      , true , true },
+  { MenuViewer::Icon::INFO,        "About the EPub-InkPlate application",  book_param_about              , true , true },
+  { MenuViewer::Icon::POWEROFF,    "Power OFF (Deep Sleep)",               power_off                     , true , true },
+  { MenuViewer::Icon::END_MENU,    nullptr,                                nullptr                       , false, true }
 }; 
+
+static void
+update_orientation_caption()
+{
+  const bool is_landscape = (Screen::get_width() > Screen::get_height());
+  orientation_caption = std::string("Toggle Portrait/Landscape (global). Currently: ") +
+                        (is_landscape ? "Landscape" : "Portrait");
+  menu[ORIENTATION_MENU_INDEX].caption = orientation_caption.c_str();
+}
 
 #if EPUB_INKPLATE_BUILD && defined(BOARD_TYPE_PAPER_S3)
   static void wifi_menu_back();
@@ -337,6 +409,7 @@ static MenuViewer::MenuEntry menu[10] = {
     }
     else {
       menu[1].visible = toc.is_ready() && !toc.is_empty();
+      update_orientation_caption();
       menu_viewer.show(menu, return_menu_index, false);
     }
   }
@@ -351,6 +424,7 @@ static MenuViewer::MenuEntry menu[10] = {
   wifi_menu_back()
   {
     menu[1].visible = toc.is_ready() && !toc.is_empty();
+    update_orientation_caption();
     menu_viewer.show(menu, 6, false);
   }
 
@@ -400,6 +474,7 @@ book_param_restore_menu()
 {
   #if defined(BOARD_TYPE_PAPER_S3)
     menu[1].visible = toc.is_ready() && !toc.is_empty();
+    update_orientation_caption();
     menu_viewer.show(menu, 4, false);
   #else
     menu_viewer.show(menu);
@@ -426,6 +501,8 @@ BookParamController::enter()
 {
   menu[1].visible = toc.is_ready() && !toc.is_empty();
   #if defined(BOARD_TYPE_PAPER_S3)
+    apply_book_menu_orientation(true);
+    update_orientation_caption();
     menu_viewer.show(menu, 0, true);
   #else
     menu_viewer.show(menu);
@@ -436,7 +513,10 @@ BookParamController::enter()
 void 
 BookParamController::leave(bool going_to_deep_sleep)
 {
-
+  (void)going_to_deep_sleep;
+  #if defined(BOARD_TYPE_PAPER_S3)
+    apply_book_menu_orientation(false);
+  #endif
 }
 
 void 
@@ -522,6 +602,7 @@ BookParamController::input_event(const EventMgr::Event & event)
       #if defined(BOARD_TYPE_PAPER_S3)
         // FormViewer clears the screen on completion for Paper S3; redraw the menu.
         menu[1].visible = toc.is_ready() && !toc.is_empty();
+        update_orientation_caption();
         menu_viewer.show(menu, 3, false);
       #else
         menu_viewer.clear_highlight();
@@ -601,6 +682,7 @@ BookParamController::input_event(const EventMgr::Event & event)
 
       #if defined(BOARD_TYPE_PAPER_S3)
         menu[1].visible = toc.is_ready() && !toc.is_empty();
+        update_orientation_caption();
         menu_viewer.show(menu, return_menu_index_on_key, false);
       #else
         esp_restart();

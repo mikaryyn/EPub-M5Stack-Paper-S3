@@ -35,6 +35,9 @@ static const i2c_port_num_t PAPERS3_GT911_I2C_PORT = I2C_NUM_1;
 static uint8_t gt911_addr = 0x14;
 static bool    gt911_ok   = false;
 
+static constexpr uint16_t PAPERS3_BASE_W = 540;
+static constexpr uint16_t PAPERS3_BASE_H = 960;
+
 static uint16_t gt911_x_max = 0;
 static uint16_t gt911_y_max = 0;
 
@@ -43,6 +46,7 @@ static i2c_master_dev_handle_t gt911_dev_14 = nullptr;
 static i2c_master_dev_handle_t gt911_dev_5d = nullptr;
 
 static QueueHandle_t input_event_queue = nullptr;
+static Screen::Orientation touch_orientation = Screen::Orientation::BOTTOM;
 
 static inline i2c_master_dev_handle_t gt911_handle_for_addr(uint8_t addr)
 {
@@ -120,12 +124,11 @@ static Gt911ReadResult gt911_read_point(uint16_t * x, uint16_t * y)
   *y = (uint16_t)((data[3] << 8) | data[2]);
 
   if (gt911_x_max != 0 && gt911_y_max != 0) {
-    uint16_t sx = Screen::get_width();
-    uint16_t sy = Screen::get_height();
-
     auto abs_u32 = [](int32_t v) -> uint32_t { return (v < 0) ? (uint32_t)(-v) : (uint32_t)v; };
-    uint32_t diff_no_swap = abs_u32((int32_t)gt911_x_max - (int32_t)sx) + abs_u32((int32_t)gt911_y_max - (int32_t)sy);
-    uint32_t diff_swap    = abs_u32((int32_t)gt911_x_max - (int32_t)sy) + abs_u32((int32_t)gt911_y_max - (int32_t)sx);
+    uint32_t diff_no_swap = abs_u32((int32_t)gt911_x_max - (int32_t)PAPERS3_BASE_W) +
+                            abs_u32((int32_t)gt911_y_max - (int32_t)PAPERS3_BASE_H);
+    uint32_t diff_swap    = abs_u32((int32_t)gt911_x_max - (int32_t)PAPERS3_BASE_H) +
+                            abs_u32((int32_t)gt911_y_max - (int32_t)PAPERS3_BASE_W);
     bool swap = diff_swap < diff_no_swap;
 
     uint16_t raw_x = *x;
@@ -140,17 +143,43 @@ static Gt911ReadResult gt911_read_point(uint16_t * x, uint16_t * y)
     uint32_t y_den = (swap ? gt911_x_max : gt911_y_max);
 
     if (x_den > 1) {
-      raw_x = (uint16_t)(((uint32_t)raw_x * (uint32_t)(sx - 1)) / (x_den - 1));
+      raw_x = (uint16_t)(((uint32_t)raw_x * (uint32_t)(PAPERS3_BASE_W - 1)) / (x_den - 1));
     }
     if (y_den > 1) {
-      raw_y = (uint16_t)(((uint32_t)raw_y * (uint32_t)(sy - 1)) / (y_den - 1));
+      raw_y = (uint16_t)(((uint32_t)raw_y * (uint32_t)(PAPERS3_BASE_H - 1)) / (y_den - 1));
     }
 
-    if (raw_x >= sx) raw_x = sx - 1;
-    if (raw_y >= sy) raw_y = sy - 1;
+    if (raw_x >= PAPERS3_BASE_W) raw_x = PAPERS3_BASE_W - 1;
+    if (raw_y >= PAPERS3_BASE_H) raw_y = PAPERS3_BASE_H - 1;
 
-    *x = raw_x;
-    *y = raw_y;
+    uint16_t log_x = 0;
+    uint16_t log_y = 0;
+    switch (touch_orientation) {
+      case Screen::Orientation::RIGHT:
+        log_x = raw_x;
+        log_y = raw_y;
+        break;
+      case Screen::Orientation::BOTTOM:
+        log_x = raw_y;
+        log_y = (uint16_t)((PAPERS3_BASE_W - 1) - raw_x);
+        break;
+      case Screen::Orientation::TOP:
+        log_x = (uint16_t)((PAPERS3_BASE_H - 1) - raw_y);
+        log_y = raw_x;
+        break;
+      case Screen::Orientation::LEFT:
+        log_x = (uint16_t)((PAPERS3_BASE_W - 1) - raw_x);
+        log_y = (uint16_t)((PAPERS3_BASE_H - 1) - raw_y);
+        break;
+    }
+
+    const uint16_t sx = Screen::get_width();
+    const uint16_t sy = Screen::get_height();
+    if (log_x >= sx) log_x = (sx > 0) ? (uint16_t)(sx - 1) : 0;
+    if (log_y >= sy) log_y = (sy > 0) ? (uint16_t)(sy - 1) : 0;
+
+    *x = log_x;
+    *y = log_y;
   }
 
   uint8_t zero = 0;
@@ -473,8 +502,9 @@ const EventMgr::Event & EventMgr::get_event()
   return event;
 }
 
-void EventMgr::set_orientation(Screen::Orientation)
+void EventMgr::set_orientation(Screen::Orientation orient)
 {
+  touch_orientation = orient;
 }
 
 #endif // BOARD_TYPE_PAPER_S3

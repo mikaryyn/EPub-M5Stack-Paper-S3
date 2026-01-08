@@ -46,8 +46,8 @@ ScreenBottom::show(int16_t page_nbr, int16_t page_count)
 
   uint16_t h = font->get_chars_height(FONT_SIZE) + 10;
 
-  LOG_D("Dim [%u, %u], Pos[%u, %u]", 
-        Screen::get_width(), h, 
+  LOG_D("Dim [%u, %u], Pos[%u, %u]",
+        Screen::get_width(), h,
         0, Screen::get_height() - h);
 
   page.clear_region(Dim(Screen::get_width(), h),
@@ -56,9 +56,9 @@ ScreenBottom::show(int16_t page_nbr, int16_t page_count)
   if ((page_nbr != -1) && (page_count != -1)) {
     ostr << page_nbr + 1 << " / " << page_count;
 
-    page.put_str_at(ostr.str(), 
-                    Pos(Page::HORIZONTAL_CENTER, 
-                        Screen::get_height() + font->get_descender_height(FONT_SIZE) - 2), 
+    page.put_str_at(ostr.str(),
+                    Pos(Page::HORIZONTAL_CENTER,
+                        Screen::get_height() + font->get_descender_height(FONT_SIZE) - 10),
                     fmt);
   }
 
@@ -72,13 +72,13 @@ ScreenBottom::show(int16_t page_nbr, int16_t page_count)
       ostr.str(std::string());
       ostr << uxTaskGetStackHighWaterMark(nullptr)
            << " / "
-           << heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) 
-           << " / " 
+           << heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)
+           << " / "
            << heap_caps_get_free_size(MALLOC_CAP_8BIT);
       fmt.align = CSS::Align::RIGHT;
-      page.put_str_at(ostr.str(), 
-                      Pos(Page::HORIZONTAL_CENTER, 
-                          Screen::get_height() + font->get_descender_height(FONT_SIZE) - 2), 
+      page.put_str_at(ostr.str(),
+                      Pos(Page::HORIZONTAL_CENTER,
+                          Screen::get_height() + font->get_descender_height(FONT_SIZE) - 2),
                       fmt);
     }
 
@@ -97,16 +97,16 @@ ScreenBottom::show(int16_t page_nbr, int16_t page_count)
       localtime_r(&epoch, &time);
 
       ostr.str(std::string());
-      ostr << std::setfill('0') 
-           << std::setw(2) << +(time.tm_mon + 1)  << '/' 
+      ostr << std::setfill('0')
+           << std::setw(2) << +(time.tm_mon + 1)  << '/'
            << std::setw(2) << +time.tm_mday << ' '
-           << std::setw(2) << +time.tm_hour << ':' 
+           << std::setw(2) << +time.tm_hour << ':'
            << std::setw(2) << +time.tm_min;
 
       fmt.align = CSS::Align::RIGHT;
       page.put_str_at(ostr.str(),
-                      Pos(Page::HORIZONTAL_CENTER, 
-                          Screen::get_height() + font->get_descender_height(FONT_SIZE) - 2), 
+                      Pos(Page::HORIZONTAL_CENTER,
+                          Screen::get_height() + font->get_descender_height(FONT_SIZE) - 2),
                       fmt);
     }
   #endif

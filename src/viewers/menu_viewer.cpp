@@ -74,6 +74,8 @@ short_caption(MenuViewer::Icon icon)
     case MenuViewer::Icon::DEBUG:       return "Debug";
     case MenuViewer::Icon::PREV_MENU:   return "Prev";
     case MenuViewer::Icon::NEXT_MENU:   return "Next";
+    case MenuViewer::Icon::ROTATE:
+      return (Screen::get_width() > Screen::get_height()) ? "Portrait" : "Landscape";
     case MenuViewer::Icon::END_MENU:    return "";
   }
   return "";
@@ -239,11 +241,13 @@ void MenuViewer::show(MenuEntry * the_menu, uint8_t entry_index, bool clear_scre
   const int16_t footer_h  = paper_s3_menu_footer_h();
   const int16_t icon_size = 26;
   const int16_t label_size = 12;
-  const int16_t hint_size  = 8;
+  int16_t hint_size  = 8;
 
   const int16_t cols = (screen_w >= 520) ? 3 : 2;
   const int16_t tile_w = (screen_w - (2 * margin_x) - ((cols - 1) * gap)) / cols;
-  const int16_t tile_h = 124;
+  const bool is_landscape = (screen_w > screen_h);
+  const int16_t tile_h = is_landscape ? 110 : 124;
+  if (is_landscape) hint_size = 7;
 
   const int16_t avail_h = screen_h - footer_h - (2 * margin_y);
   const int16_t rows = (tile_h + gap) > 0 ? (int16_t)std::max<int>(1, (avail_h + gap) / (tile_h + gap)) : 1;

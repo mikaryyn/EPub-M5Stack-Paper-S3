@@ -133,10 +133,6 @@ void Screen::setup(PixelResolution resolution, Orientation orientation)
     // Increase the number of drive passes to reduce ghosting and improve
     // contrast (at the cost of slower updates).
     s_epd.setPasses(4, 9);
-    s_epd.setRotation(90);
-
-    s_epd.fillScreen(0x0F);
-    s_epd.fullUpdate(CLEAR_FAST, true, nullptr);
     s_epd_initialized = true;
     s_force_full = false;
     s_partial_count = PARTIAL_COUNT_ALLOWED;
@@ -153,6 +149,7 @@ void Screen::setup(PixelResolution resolution, Orientation orientation)
   set_pixel_resolution(PixelResolution::THREE_BITS, true);
   set_orientation(orientation);
   clear();
+  update(false);
 }
 
 void Screen::set_pixel_resolution(PixelResolution resolution, bool force)
@@ -165,17 +162,31 @@ void Screen::set_pixel_resolution(PixelResolution resolution, bool force)
 void Screen::set_orientation(Orientation orient)
 {
   orientation = orient;
-  // With EPD_ROT_INVERTED_PORTRAIT set at init time, epdiy exposes a
-  // logical portrait space of 540x960 (EPD_HEIGHT x EPD_WIDTH). Keep the
-  // logical Screen dimensions fixed to that space regardless of the
-  // orientation enum so the layout engine can use the full page.
+  int rotation = 0;
+  // Orientation mapping for Paper S3:
+  // BOTTOM=0, RIGHT=90, TOP=180, LEFT=270. Touch uses the inverse mapping.
+  switch (orient) {
+    case Orientation::BOTTOM: rotation = 0; break;
+    case Orientation::RIGHT:  rotation = 90; break;
+    case Orientation::TOP:    rotation = 180; break;
+    case Orientation::LEFT:   rotation = 270; break;
+  }
+
   if (s_epd_initialized) {
+    s_epd.setRotation(rotation);
     width  = (uint16_t)s_epd.width();
     height = (uint16_t)s_epd.height();
   } else {
-    width  = EPD_HEIGHT;  // 540
-    height = EPD_WIDTH;   // 960
+    if (rotation == 0 || rotation == 180) {
+      width  = EPD_WIDTH;
+      height = EPD_HEIGHT;
+    }
+    else {
+      width  = EPD_HEIGHT;
+      height = EPD_WIDTH;
+    }
   }
+  force_full_update();
 }
 
 static inline uint8_t map_gray(uint8_t v)

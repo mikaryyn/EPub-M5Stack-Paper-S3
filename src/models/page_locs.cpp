@@ -10,6 +10,8 @@
 #include "models/fonts.hpp"
 #include "controllers/event_mgr.hpp"
 #include "viewers/screen_bottom.hpp"
+#include "viewers/screen_top.hpp"
+#include "screen.hpp"
 
 #include "viewers/book_viewer.hpp"
 #include "viewers/page.hpp"
@@ -181,8 +183,8 @@ class StateTask
     }
 
   public:
-    StateTask() : 
-          retriever_iddle(   true), 
+    StateTask() :
+          retriever_iddle(   true),
             itemref_count(     -1),
       waiting_for_itemref(     -1),
       next_itemref_to_get(     -1),
@@ -215,7 +217,7 @@ class StateTask
                 .req           = MgrReq::STOPPED,
                 .itemref_index = 0
               };
-              QUEUE_SEND(mgr_queue, mgr_queue_data, 0); 
+              QUEUE_SEND(mgr_queue, mgr_queue_data, 0);
             }
             else {
               stopping = true;
@@ -253,7 +255,7 @@ class StateTask
 
           case StateReq::GET_ASAP:
             LOG_D("-> GET_ASAP <-");
-            // Mgr request a specific item. If document retrieval not started, 
+            // Mgr request a specific item. If document retrieval not started,
             // return a negative value.
             // If already done, let it know it a.s.a.p. If currently being processed,
             // keep a mark when it will be back. If not, queue the request.
@@ -286,8 +288,8 @@ class StateTask
                   .req           = RetrieveReq::GET_ASAP,
                   .itemref_index = itemref
                 };
-                QUEUE_SEND(retrieve_queue, retrieve_queue_data, 0);       
-                LOG_D("Sent GET_ASAP to Retriever"); 
+                QUEUE_SEND(retrieve_queue, retrieve_queue_data, 0);
+                LOG_D("Sent GET_ASAP to Retriever");
               }
             }
             break;
@@ -383,7 +385,7 @@ class StateTask
       }
     }
 
-    inline bool   retriever_is_iddle() { return retriever_iddle;  } 
+    inline bool   retriever_is_iddle() { return retriever_iddle;  }
     inline bool forgetting_retrieval() { return forget_retrieval; }
 
 } state_task;
@@ -415,7 +417,7 @@ class RetrieverTask
           LOG_D("-> %s <-", (retrieve_queue_data.req == RetrieveReq::GET_ASAP) ? "GET_ASAP" : "RETRIEVE_ITEM");
 
           LOG_D("Retrieving itemref --> %d <--", retrieve_queue_data.itemref_index);
-          
+
           int16_t itemref_index;
           if (!page_locs.build_page_locs(retrieve_queue_data.itemref_index)) {
             // Unable to retrieve pages location for the requested index. Send back
@@ -428,7 +430,7 @@ class RetrieverTask
 
           //std::this_thread::sleep_for(std::chrono::seconds(5));
           state_queue_data = {
-            .req = (retrieve_queue_data.req == RetrieveReq::GET_ASAP) ? 
+            .req = (retrieve_queue_data.req == RetrieveReq::GET_ASAP) ?
                      StateReq::ASAP_READY : StateReq::ITEM_READY,
             .itemref_index = itemref_index,
             .itemref_count = 0
@@ -462,7 +464,7 @@ PageLocs::setup()
     state_thread     = std::thread(state_task);
   #else
     esp_pthread_init();
-    
+
     if (mgr_queue      == nullptr) mgr_queue      = xQueueCreate(5, sizeof(MgrQueueData));
     if (state_queue    == nullptr) state_queue    = xQueueCreate(5, sizeof(StateQueueData));
     if (retrieve_queue == nullptr) retrieve_queue = xQueueCreate(5, sizeof(RetrieveQueueData));
@@ -471,13 +473,13 @@ PageLocs::setup()
     cfg.inherit_cfg = true;
     esp_pthread_set_cfg(&cfg);
     retriever_thread = std::thread(retriever_task);
-    
+
     cfg = create_config("stateTask", 0, 10 * 1024, configMAX_PRIORITIES - 2);
     cfg.inherit_cfg = true;
     esp_pthread_set_cfg(&cfg);
     state_thread = std::thread(state_task);
   #endif
-} 
+}
 
 void
 PageLocs::abort_threads()
@@ -516,13 +518,13 @@ PageLocs::abort_threads()
   #endif
 }
 
-class PageLocsInterp : public HTMLInterpreter 
+class PageLocsInterp : public HTMLInterpreter
 {
   public:
-    PageLocsInterp(Page & the_page, DOM & the_dom, Page::ComputeMode the_comp_mode, const EPub::ItemInfo & the_item) : 
+    PageLocsInterp(Page & the_page, DOM & the_dom, Page::ComputeMode the_comp_mode, const EPub::ItemInfo & the_item) :
       HTMLInterpreter(the_page, the_dom, the_comp_mode, the_item) {}
     ~PageLocsInterp() {}
-    
+
     void doc_end(const Page::Format & fmt) { page_end(fmt); }
 
   protected:
@@ -531,13 +533,13 @@ class PageLocsInterp : public HTMLInterpreter
       // if (page_locs.get_pages_map().size() == 38) {
       //   LOG_D("PAGE END!!");
       // }
-      
+
       bool res = true;
       // if ((item_info.itemref_index == 0) || !page_out.is_empty()) {
 
         PageLocs::PageId   page_id   = PageLocs::PageId(page_locs.get_item_info().itemref_index, start_offset);
         PageLocs::PageInfo page_info = PageLocs::PageInfo(current_offset - start_offset, -1);
-        
+
         if ((page_info.size > 0) || ((page_id.itemref_index == 0) && (page_id.offset == 0))) {
           if (page_info.size == 0) page_info.size = 1; // Patch for the case when it's the title page and no image is to be shown
           if ((page_locs.get_item_info().itemref_index > 0) && (page.is_empty())) {
@@ -545,9 +547,9 @@ class PageLocsInterp : public HTMLInterpreter
           }
           res = page_locs.insert(page_id, page_info);
           #if DEBUGGING
-            std::cout << page_id.offset << '|' 
-                      << page_id.offset + page_info.size << ", " 
-                      << page_info.page_number << ", " 
+            std::cout << page_id.offset << '|'
+                      << page_id.offset + page_info.size << ", "
+                      << page_info.page_number << ", "
                       << page_info.size << std::endl;
           #endif
         }
@@ -557,7 +559,7 @@ class PageLocsInterp : public HTMLInterpreter
         book_viewer.get_mutex().lock();
 
         // LOG_D("Page %d, offset: %d, size: %d", epub.get_page_count(), loc.offset, loc.size);
-    
+
         #if DEBUGGING
           std::cout << page_locs.get_pages_map().size() << std::endl;
         #endif
@@ -579,8 +581,11 @@ PageLocs::build_page_locs(int16_t itemref_index)
   std::scoped_lock guard(book_viewer.get_mutex());
 
   Font * font = fonts.get(ScreenBottom::FONT);
-  page_bottom = font->get_line_height(ScreenBottom::FONT_SIZE) + (font->get_line_height(ScreenBottom::FONT_SIZE) >> 1);
-  
+  const bool is_landscape = (Screen::get_width() > Screen::get_height());
+  page_bottom = is_landscape ? 10
+                             : (font->get_line_height(ScreenBottom::FONT_SIZE) +
+                                (font->get_line_height(ScreenBottom::FONT_SIZE) >> 1));
+
   //page_out.set_compute_mode(Page::ComputeMode::LOCATION);
 
   //show_images = current_format_params.show_images == 1;
@@ -594,7 +599,7 @@ PageLocs::build_page_locs(int16_t itemref_index)
     if ((idx = fonts.get_index("Fontbase", Fonts::FaceStyle::NORMAL)) == -1) {
       idx = 3;
     }
-    
+
     int8_t font_size = current_format_params.font_size;
 
     int8_t show_title;
@@ -602,11 +607,16 @@ PageLocs::build_page_locs(int16_t itemref_index)
 
     int16_t page_top = 0;
 
-    if (show_title != 0) {
+    if (is_landscape) {
+      page_top = ScreenTop::reserved_height();
+    }
+    else if (show_title != 0) {
       Font * title_font     = fonts.get(book_viewer.TITLE_FONT);
       page_top              = title_font->get_chars_height(book_viewer.TITLE_FONT_SIZE) + 10;
     }
 
+    const int16_t screen_left  = is_landscape ? 14 : 10;
+    const int16_t screen_right = is_landscape ? 6 : 10;
     Page::Format fmt = {
       .line_height_factor = 0.95,
       .font_index         = idx,
@@ -616,8 +626,8 @@ PageLocs::build_page_locs(int16_t itemref_index)
       .margin_right       = 0,
       .margin_top         = 0,
       .margin_bottom      = 0,
-      .screen_left        = 10,
-      .screen_right       = 10,
+      .screen_left        = screen_left,
+      .screen_right       = screen_right,
       .screen_top         = page_top,
       .screen_bottom      = page_bottom,
       .width              = 0,
@@ -632,9 +642,9 @@ PageLocs::build_page_locs(int16_t itemref_index)
     };
 
     DOM            * dom    = new DOM;
-    PageLocsInterp * interp = new PageLocsInterp(page_out, 
-                                                 *dom, 
-                                                 Page::ComputeMode::LOCATION, 
+    PageLocsInterp * interp = new PageLocsInterp(page_out,
+                                                 *dom,
+                                                 Page::ComputeMode::LOCATION,
                                                  item_info);
 
     #if DEBUGGING_AID
@@ -642,7 +652,7 @@ PageLocs::build_page_locs(int16_t itemref_index)
       interp->check_page_to_show(pages_map.size());
     #endif
 
-    interp->set_limits(0, 
+    interp->set_limits(0,
                        9999999,
                        current_format_params.show_images == 1);
 
@@ -659,7 +669,7 @@ PageLocs::build_page_locs(int16_t itemref_index)
         #if EPUB_INKPLATE_BUILD && !defined(BOARD_TYPE_PAPER_S3)
           esp_task_wdt_reset();
         #endif
-        
+
         Page::Format * new_fmt = interp->duplicate_fmt(fmt);
         if (!interp->build_pages_recurse(node, *new_fmt, dom->body, 1)) {
           interp->release_fmt(new_fmt);
@@ -697,8 +707,8 @@ PageLocs::build_page_locs(int16_t itemref_index)
 
 volatile bool relax = false;
 
-bool 
-PageLocs::retrieve_asap(int16_t itemref_index) 
+bool
+PageLocs::retrieve_asap(int16_t itemref_index)
 {
   StateQueueData state_queue_data;
   state_queue_data = {
@@ -740,16 +750,16 @@ PageLocs::stop_document()
   LOG_D("-> %s <-", (mgr_queue_data.req == MgrReq::STOPPED) ? "STOPPED" : "ERROR!!!");
 }
 
-void 
-PageLocs::start_new_document(int16_t count, int16_t itemref_index) 
-{ 
+void
+PageLocs::start_new_document(int16_t count, int16_t itemref_index)
+{
   if (!state_task.retriever_is_iddle()) stop_document();
 
   check_for_format_changes(count, itemref_index, !load(epub.get_current_filename()));
 }
 
-bool 
-PageLocs::insert(PageId & id, PageInfo & info) 
+bool
+PageLocs::insert(PageId & id, PageInfo & info)
 {
   if (!state_task.forgetting_retrieval()) {
     while (true) {
@@ -776,8 +786,8 @@ PageLocs::insert(PageId & id, PageInfo & info)
   return false;
 }
 
-PageLocs::PagesMap::iterator 
-PageLocs::check_and_find(const PageId & page_id) 
+PageLocs::PagesMap::iterator
+PageLocs::check_and_find(const PageId & page_id)
 {
   PagesMap::iterator it = pages_map.find(page_id);
   if (!completed && (it == pages_map.end())) {
@@ -786,7 +796,7 @@ PageLocs::check_and_find(const PageId & page_id)
   return it;
 }
 
-const PageLocs::PageId * 
+const PageLocs::PageId *
 PageLocs::get_next_page_id(const PageId & page_id, int16_t count)
 {
   std::scoped_lock guard(mutex);
@@ -822,8 +832,8 @@ PageLocs::get_next_page_id(const PageId & page_id, int16_t count)
   return (it == pages_map.end()) ? nullptr : &it->first;
 }
 
-const PageLocs::PageId * 
-PageLocs::get_prev_page_id(const PageId & page_id, int count) 
+const PageLocs::PageId *
+PageLocs::get_prev_page_id(const PageId & page_id, int count)
 {
   std::scoped_lock guard(mutex);
 
@@ -833,7 +843,7 @@ PageLocs::get_prev_page_id(const PageId & page_id, int count)
   }
   else {
     PageId id = it->first;
-    
+
     bool done = false;
     for (int16_t cptr = count; cptr > 0; cptr--) {
       do {
@@ -848,7 +858,7 @@ PageLocs::get_prev_page_id(const PageId & page_id, int count)
             retrieve_asap(id.itemref_index);
           }
         }
-        
+
         if (!done) {
           if (it == pages_map.begin()) it = pages_map.end();
           it--;
@@ -861,8 +871,8 @@ PageLocs::get_prev_page_id(const PageId & page_id, int count)
   return (it == pages_map.end()) ? nullptr : &it->first;
 }
 
-const PageLocs::PageId * 
-PageLocs::get_page_id(const PageId & page_id) 
+const PageLocs::PageId *
+PageLocs::get_page_id(const PageId & page_id)
 {
   std::scoped_lock guard(mutex);
 
@@ -870,9 +880,9 @@ PageLocs::get_page_id(const PageId & page_id)
   PagesMap::iterator result = pages_map.end();
   while ((it != pages_map.end()) && (it->first.itemref_index == page_id.itemref_index)) {
     if ((it->first.offset == page_id.offset) ||
-        ((it->first.offset < page_id.offset) && ((it->first.offset + abs(it->second.size)) > page_id.offset))) { 
-      result = it; 
-      break; 
+        ((it->first.offset < page_id.offset) && ((it->first.offset + abs(it->second.size)) > page_id.offset))) {
+      result = it;
+      break;
     }
     it++;
   }
@@ -893,7 +903,7 @@ PageLocs::computation_completed()
     page_count = page_nbr;
 
     save(epub.get_current_filename());
-  
+
     //show();
 
     completed = true;
@@ -918,7 +928,7 @@ PageLocs::computation_completed()
     std::cout << "----- Page Locations -----" << std::endl;
     for (auto& entry : pages_map) {
       std::cout << " idx: " << entry.first.itemref_index
-                << " off: " << entry.first.offset 
+                << " off: " << entry.first.offset
                 << " siz: " << entry.second.size
                 << " pg: "  << entry.second.page_number << std::endl;
     }
@@ -929,7 +939,7 @@ PageLocs::computation_completed()
 void
 PageLocs::check_for_format_changes(int16_t count, int16_t itemref_index, bool force)
 {
-  if (force || 
+  if (force ||
       (memcmp(epub.get_book_format_params(), &current_format_params, sizeof(current_format_params)) != 0) ||
       !toc.load()) {
 
@@ -937,7 +947,7 @@ PageLocs::check_for_format_changes(int16_t count, int16_t itemref_index, bool fo
 
     if (!state_task.retriever_is_iddle()) stop_document();
 
-    clear();  
+    clear();
 
     current_format_params = *epub.get_book_format_params();
 
@@ -950,7 +960,7 @@ PageLocs::check_for_format_changes(int16_t count, int16_t itemref_index, bool fo
     }
 
     item_count = count;
-    StateQueueData state_queue_data;  
+    StateQueueData state_queue_data;
 
     state_queue_data = {
       .req = StateReq::START_DOCUMENT,
@@ -994,7 +1004,7 @@ bool PageLocs::load(const std::string & epub_filename)
     for (int16_t i = 0; i < pg_count; i++) {
       PageId   page_id;
       PageInfo page_info;
-      
+
       if (file.read(reinterpret_cast<char *>(&page_id.itemref_index), sizeof(page_id.itemref_index)).fail()) break;
       if (file.read(reinterpret_cast<char *>(&page_id.offset),        sizeof(page_id.offset       )).fail()) break;
       if (file.read(reinterpret_cast<char *>(&page_info.size),        sizeof(page_info.size       )).fail()) break;
@@ -1013,11 +1023,11 @@ bool PageLocs::load(const std::string & epub_filename)
   LOG_D("Page locations load %s.", ok ? "Success" : "Error");
 
   completed = ok;
-  
+
   return ok;
 }
 
-bool 
+bool
 PageLocs::save(const std::string & epub_filename)
 {
   std::string   filename = epub_filename.substr(0, epub_filename.find_last_of('.')) + ".locs";
